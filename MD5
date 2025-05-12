@@ -1,0 +1,15 @@
+f2a0e232b049800c9c654980829a3331 *DESCRIPTION
+5be60bed398ffb7e0e29a0b234e4512e *NAMESPACE
+36049117563caa8e9fbe1132eceed1c2 *R/nlm_track.R
+66fd5e18224561362d93df1f9f6c978d *R/optim_track.R
+e9badf63b79ba3bd8b8cb7a30e6bbec2 *R/trackopt-package.R
+e37716b8695d847a9579df543c912b69 *R/trackopt_methods.R
+948b7ec6a7d2222ff80b5949949f92c7 *README.md
+a3a6b65fbcc5b0d9f2951d0f916535cf *man/figures/README-beta-1.png
+b549d54b0de06b60afca9e35d97b69d2 *man/figures/README-himmelblau-1.png
+73cb3283cc351cc5a8c471700dbc9bc7 *man/figures/logo.png
+af5baceee51e4cb30c09d9d1d98cccc3 *man/nlm_track.Rd
+0e0eb6290c06e87da68e8a04fa9cc83c *man/trackopt-package.Rd
+27e6ac0359eba26d28b52f0b5819d401 *tests/testthat.R
+dc5b32758f0b058aa6b24d4d7cc80691 *tests/testthat/test-nlm_track.R
+88ee7dc6f074b578a3bce61a3809f4f1 *tests/testthat/test-optim_track.R
