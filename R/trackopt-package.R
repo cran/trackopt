@@ -1,8 +1,11 @@
-#' @inherit nlm_track examples
+#' @aliases trackopt-package
+#' @inherit trackopt examples
 #' @keywords internal
 "_PACKAGE"
 
 ## usethis namespace: start
+#' @importFrom checkmate check_character
+#' @importFrom checkmate check_choice
 #' @importFrom checkmate check_class
 #' @importFrom checkmate check_count
 #' @importFrom checkmate check_flag
@@ -25,16 +28,6 @@
 #' @importFrom cli cli_h3
 #' @importFrom cli cli_warn
 #' @importFrom cli style_hyperlink
-#' @importFrom ggplot2 aes
-#' @importFrom ggplot2 autoplot
-#' @importFrom ggplot2 geom_contour_filled
-#' @importFrom ggplot2 geom_function
-#' @importFrom ggplot2 geom_path
-#' @importFrom ggplot2 geom_point
-#' @importFrom ggplot2 ggplot
-#' @importFrom ggplot2 labs
-#' @importFrom ggplot2 scale_x_continuous
-#' @importFrom ggplot2 scale_y_continuous
 #' @importFrom oeli check_missing
 #' @importFrom oeli check_numeric_vector
 #' @importFrom oeli input_check_response

@@ -1,4 +1,4 @@
-#' @rdname nlm_track
+#' @rdname trackopt
 #' @exportS3Method summary trackopt
 
 summary.trackopt <- function(object, ...) {
@@ -27,6 +27,9 @@ summary.trackopt <- function(object, ...) {
     "start_parameter" = object[[1, "parameter"]][[1]],
     "end_parameter" = object[[n, "parameter"]][[1]]
   )
+  if ("evaluation" %in% colnames(object)) {
+    summary[["evaluations"]] <- object[[n, "evaluation"]]
+  }
 
   ### return
   structure(summary, class = c("summary.trackopt", "list"))
@@ -46,8 +49,12 @@ print.summary.trackopt <- function(x, ...) {
     sprintf("%.4g", x$end_parameter),
     collapse = ", "
   )
+  evaluations <- if (!is.null(x$evaluations)) {
+    paste0("\nEvaluations: ", x$evaluations)
+  }
   cli::cat_line(
     "Iterations: ", x$iterations,
+    evaluations,
     "\nFunction improvement: ", value_change,
     "\nComputation time: ", sprintf("%.4g seconds", x$seconds_total),
     "\nInitial parameter: ", initial_parameter,
@@ -56,7 +63,7 @@ print.summary.trackopt <- function(x, ...) {
   invisible(x)
 }
 
-#' @rdname nlm_track
+#' @rdname trackopt
 #'
 #' @param xlim,xlim2 \[`numeric(2)`\]\cr
 #' Ranges for the first and second parameter to plot.
@@ -68,10 +75,10 @@ print.summary.trackopt <- function(x, ...) {
 #'
 #' If `NULL`, the last iteration is plotted.
 #'
-#' This option is useful for creating animations with the R Markdown
-#' `animation` chunk option.
+#' This option is useful for creating animations, e.g., via the chunk option
+#' `fig.show = "animate"` of `{knitr}`.
 #'
-#' @export
+#' @exportS3Method ggplot2::autoplot
 
 autoplot.trackopt <- function(
     object, iteration = NULL, xlim = NULL, xlim2 = NULL, ...
@@ -112,15 +119,15 @@ autoplot.trackopt <- function(
   )
   oeli::input_check_response(
     check = checkmate::check_numeric(
-      xlim, any.missing = FALSE, len = 2, sorted = TRUE, null.ok = TRUE,
-      finite = TRUE
+      xlim, any.missing = FALSE, len = 2, sorted = TRUE, unique = TRUE,
+      null.ok = TRUE, finite = TRUE
     ),
     var_name = "xlim"
   )
   oeli::input_check_response(
     check = checkmate::check_numeric(
-      xlim2, any.missing = FALSE, len = 2, sorted = TRUE, null.ok = TRUE,
-      finite = TRUE
+      xlim2, any.missing = FALSE, len = 2, sorted = TRUE, unique = TRUE,
+      null.ok = TRUE, finite = TRUE
     ),
     var_name = "xlim2"
   )
@@ -155,6 +162,9 @@ autoplot_trackopt_1d <- function(object, iteration, xlim, ...) {
   if (is.null(xlim)) {
     range <- range(object$parameter)
     xlim <- c(floor(range[1]), ceiling(range[2]))
+    if (xlim[1] == xlim[2]) {
+      xlim <- xlim + c(-1, 1)
+    }
   }
   objective <- attr(object, "objective")
   objective_name <- objective$objective_name
@@ -162,23 +172,25 @@ autoplot_trackopt_1d <- function(object, iteration, xlim, ...) {
   f <- function(x) objective$evaluate(x)
   data <- object[seq_len(iteration + 1), ]
   iteration_info <- paste("Iteration:", iteration)
-  gradient_value <- data[[iteration + 1, "gradient"]]
   gradient_info <- NULL
   hessian_info <- NULL
-  if (checkmate::test_number(gradient_value)) {
-    gradient_value <- format(
-      round(gradient_value, 2),
-      scientific = FALSE
-    )
-    gradient_info <- paste("\nGradient:", gradient_value)
-    hessian_value <- data[[iteration + 1, "hessian"]]
-    if (checkmate::test_number(hessian_value)) {
-      hessian_value <- format(
-        round(hessian_value, 2),
+  if ("gradient" %in% colnames(data)) {
+    gradient_value <- data[[iteration + 1, "gradient"]]
+    if (checkmate::test_number(gradient_value)) {
+      gradient_value <- format(
+        round(gradient_value, 2),
         scientific = FALSE
       )
-      hessian_info <- paste("\nHessian:", hessian_value)
+      gradient_info <- paste("\nGradient:", gradient_value)
     }
+  }
+  hessian_value <- data[[iteration + 1, "hessian"]]
+  if (checkmate::test_number(hessian_value)) {
+    hessian_value <- format(
+      round(hessian_value, 2),
+      scientific = FALSE
+    )
+    hessian_info <- paste("\nHessian:", hessian_value)
   }
   ggplot2::ggplot(
     data = data,
@@ -192,7 +204,7 @@ autoplot_trackopt_1d <- function(object, iteration, xlim, ...) {
       x = target_name,
       y = paste0(objective_name, "(", target_name, ")"),
       title = "Optimization path",
-      subtitle = paste(iteration_info, gradient_info, hessian_info)
+      subtitle = paste0(iteration_info, gradient_info, hessian_info)
     )
 }
 
@@ -203,14 +215,25 @@ autoplot_trackopt_2d <- function(object, iteration, xlim, xlim2, ...) {
   if (is.null(xlim)) {
     range <- range(sapply(object$parameter, `[`, 1))
     xlim <- c(floor(range[1]), ceiling(range[2]))
+    if (xlim[1] == xlim[2]) {
+      xlim <- xlim + c(-1, 1)
+    }
   }
   if (is.null(xlim2)) {
     range <- range(sapply(object$parameter, `[`, 2))
     xlim2 <- c(floor(range[1]), ceiling(range[2]))
+    if (xlim2[1] == xlim2[2]) {
+      xlim2 <- xlim2 + c(-1, 1)
+    }
   }
   objective <- attr(object, "objective")
   objective_name <- objective$objective_name
   target_name <- objective$target
+  parameter_name <- if (length(target_name) == 1) {
+    paste0(target_name, "[", 1:2, "]")
+  } else {
+    target_name
+  }
   f <- function(x, y) objective$evaluate(c(x, y))
   data <- object[seq_len(iteration + 1), ]
   x_seq <- seq(xlim[1], xlim[2], length.out = 100)
@@ -226,34 +249,44 @@ autoplot_trackopt_2d <- function(object, iteration, xlim, xlim2, ...) {
   iteration_info <- paste("Iteration:", iteration)
   gradient_info <- NULL
   hessian_info <- NULL
-  gradient_value <- data[[iteration + 1, "gradient"]]
-  if (checkmate::test_numeric(gradient_value, len = 2)) {
-    grad_norm <- sqrt(sum(gradient_value^2))
-    grad_norm <- format(
-      round(grad_norm, 2),
-      scientific = FALSE
-    )
-    gradient_info <- paste("\nGradient norm:", grad_norm)
-    hessian_value <- data[[iteration + 1, "hessian"]]
-    if (checkmate::test_matrix(hessian_value, nrows = 2, ncols = 2)) {
-      hessian_det <- format(
-        round(det(hessian_value), 2),
+  if ("gradient" %in% colnames(data)) {
+    gradient_value <- data[[iteration + 1, "gradient"]][[1]]
+    if (checkmate::test_numeric(gradient_value, len = 2, any.missing = FALSE)) {
+      grad_norm <- sqrt(sum(gradient_value^2))
+      grad_norm <- format(
+        round(grad_norm, 2),
         scientific = FALSE
       )
-      hessian_info <- paste("\nHessian determinant:", hessian_det)
+      gradient_info <- paste("\nGradient norm:", grad_norm)
     }
   }
+  hessian_value <- data[[iteration + 1, "hessian"]][[1]]
+  if (
+    checkmate::test_matrix(
+      hessian_value, nrows = 2, ncols = 2, any.missing = FALSE
+    )
+  ) {
+    hessian_det <- format(
+      round(det(hessian_value), 2),
+      scientific = FALSE
+    )
+    hessian_info <- paste("\nHessian determinant:", hessian_det)
+  }
   ggplot2::ggplot(data = data_plot, mapping = ggplot2::aes(x = x, y = y)) +
-    ggplot2::geom_contour_filled(data = grid, aes(x = x, y = y, z = z)) +
+    ggplot2::geom_contour_filled(
+      data = grid, mapping = ggplot2::aes(x = x, y = y, z = z)
+    ) +
     ggplot2::geom_point() +
     ggplot2::geom_path() +
     ggplot2::scale_x_continuous(limits = xlim) +
     ggplot2::scale_y_continuous(limits = xlim2) +
     ggplot2::labs(
-      x = paste0(target_name, "[1]"),
-      y = paste0(target_name, "[2]"),
-      fill = paste0(objective_name, "(", target_name, ")"),
+      x = parameter_name[1],
+      y = parameter_name[2],
+      fill = paste0(
+        objective_name, "(", paste(target_name, collapse = ", "), ")"
+      ),
       title = "Optimization path",
-      subtitle = paste(iteration_info, gradient_info, hessian_info)
+      subtitle = paste0(iteration_info, gradient_info, hessian_info)
     )
 }

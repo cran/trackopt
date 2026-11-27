@@ -2,21 +2,39 @@
 % Please edit documentation in R/trackopt-package.R
 \docType{package}
 \name{trackopt-package}
-\alias{trackopt}
 \alias{trackopt-package}
 \title{trackopt: Track Numerical Optimization}
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Tracks parameter values, gradients, and Hessians at each iteration of numerical optimizers. Useful for analyzing optimization progress, diagnosing issues, and studying convergence behavior.
+Tracks the path of a numerical optimizer, i.e., the parameter values, function values, gradients, and Hessians on the way from the starting values to the optimum. Any optimizer that is defined via the 'optimizeR' package can be tracked, either via its iterations or via the evaluations of the objective function. The path can be summarized and, for functions of one or two parameters, visualized.
 }
 \examples{
 himmelblau <- function(x) {
   (x[1]^2 + x[2] - 11)^2 + (x[1] + x[2]^2 - 7)^2
 }
-track <- nlm_track(f = himmelblau, p = c(0, 0))
+
+# Example 1: Track the iterations of stats::nlminb() ------------------------
+
+track <- trackopt(
+  f = himmelblau,
+  p = c(0, 0),
+  optimizer = optimizeR::Optimizer$new("stats::nlminb")
+)
 summary(track)
-ggplot2::autoplot(track)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  ggplot2::autoplot(track)
+}
+
+# Example 2: Track the evaluations of the Nelder-Mead method ----------------
+
+track <- trackopt(
+  f = himmelblau,
+  p = c(0, 0),
+  optimizer = optimizeR::Optimizer$new("stats::optim"),
+  track = "evaluations"
+)
+summary(track)
 }
 \seealso{
 Useful links:
@@ -28,6 +46,11 @@ Useful links:
 }
 \author{
 \strong{Maintainer}: Lennart Oelschläger \email{oelschlaeger.lennart@gmail.com}
+
+Authors:
+\itemize{
+  \item Lennart Oelschläger \email{oelschlaeger.lennart@gmail.com}
+}
 
 }
 \keyword{internal}

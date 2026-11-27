@@ -1,9 +1,5 @@
 #' @rdname nlm_track
 #'
-#' @param lower,upper \[`numeric()` | `NULL`\]\cr
-#' Optional lower and upper parameter bounds. Scalars are recycled to the
-#' number of parameters.
-#'
 #' @param method,control
 #' Arguments passed on to \code{\link[stats]{optim}}.
 #'
@@ -33,6 +29,14 @@ optim_track <- function(
     check = oeli::check_numeric_vector(p, any.missing = FALSE),
     var_name = "p"
   )
+  oeli::input_check_response(
+    check = if (is.null(npar) && length(target) > 1) {
+      "Must be specified if there are several target arguments"
+    } else {
+      TRUE
+    },
+    var_name = "npar"
+  )
   if (is.null(npar)) {
     npar <- length(p)
   }
@@ -41,6 +45,9 @@ optim_track <- function(
     target = target,
     npar = npar,
     ...
+  )
+  objective$objective_name <- ifelse(
+    is.name(substitute(f)), deparse(substitute(f)), "f"
   )
   if (!is.null(gradient)) {
     oeli::input_check_response(
@@ -67,7 +74,9 @@ optim_track <- function(
       lower <- rep(lower, npar)
     }
     oeli::input_check_response(
-      check = oeli::check_numeric_vector(lower, len = npar),
+      check = oeli::check_numeric_vector(
+        lower, len = npar, any.missing = FALSE
+      ),
       var_name = "lower"
     )
     oeli::input_check_response(
@@ -75,20 +84,14 @@ optim_track <- function(
       var_name = "p"
     )
   }
-  oeli::input_check_response(
-    check = oeli::check_numeric_vector(
-      upper,
-      any.missing = FALSE,
-      null.ok = TRUE
-    ),
-    var_name = "upper"
-  )
   if (!is.null(upper)) {
     if (length(upper) == 1) {
       upper <- rep(upper, npar)
     }
     oeli::input_check_response(
-      check = oeli::check_numeric_vector(upper, len = npar),
+      check = oeli::check_numeric_vector(
+        upper, len = npar, any.missing = FALSE
+      ),
       var_name = "upper"
     )
     oeli::input_check_response(
@@ -96,11 +99,20 @@ optim_track <- function(
       var_name = "p"
     )
   }
+  methods <- c("Nelder-Mead", "BFGS", "CG", "L-BFGS-B", "SANN", "Brent")
+  method <- tryCatch(match.arg(method, methods), error = function(e) NULL)
+  oeli::input_check_response(
+    check = if (is.null(method)) {
+      paste0("Must be one of '", paste(methods, collapse = "', '"), "'")
+    } else {
+      TRUE
+    },
+    var_name = "method"
+  )
   oeli::input_check_response(
     check = checkmate::check_list(control, names = "strict"),
     var_name = "control"
   )
-  control[["maxit"]] <- 1
   control[["trace"]] <- NULL
   optimizer <- optimizeR::Optimizer$new(
     which = "stats::optim",
@@ -116,112 +128,18 @@ optim_track <- function(
     var_name = "verbose"
   )
 
-  ### start values
-  if (verbose) {
-    cli::cli_h1("Start tracing {.fun optim}")
-    cli::cli_h3("Iteration {0}")
-  }
-  current_initial <- p
-  current_value <- objective$evaluate(.at = p)
-  current_step <- 0
-  oeli::input_check_response(
-    check = checkmate::check_number(current_value, finite = TRUE),
-    prefix = "{.fun {objective$objective_name}} evaluated at {.var p} is bad:"
-  )
-  if (verbose) {
-    cli::cat_line("Step:")
-    cli::cat_print(current_step)
-    cli::cat_line("Parameter:")
-    cli::cat_print(current_initial)
-    cli::cat_line("Function value:")
-    cli::cat_print(current_value)
-  }
-
-  ### prepare output tibble
-  current_hessian <- if (isTRUE(objective$hessian_specified)) {
-    objective$evaluate_hessian(.at = p)
-  } else {
-    NA_real_
-  }
-  out <- tibble::tibble(iteration = 0) |>
-    assign_to_cell(1, "value", current_value) |>
-    assign_to_cell(1, "step", current_step) |>
-    assign_to_cell(1, "parameter", p) |>
-    assign_to_cell(1, "hessian", current_hessian) |>
-    assign_to_cell(1, "seconds", 0)
-
-  ### start optimization
-  for (i in seq_len(iterations_max)) {
-
-    ### progress status
-    if (verbose) {
-      cli::cli_h3("Iteration {i}")
-    }
-
-    ### one iteration ahead
-    step <- optimizer$optimize(
-      objective = objective,
-      initial = current_initial,
-      lower = if (!is.null(lower)) lower else NA,
-      upper = if (!is.null(upper)) upper else NA,
-      direction = ifelse(minimize, "min", "max")
-    )
-    current_step <- step$value - current_value
-
-    ### progress status
-    if (verbose) {
-      cli::cat_line("Step:")
-      cli::cat_print(current_step)
-      cli::cat_line("Parameter:")
-      cli::cat_print(current_initial)
-      cli::cat_line("Function value:")
-      cli::cat_print(current_value)
-    }
-
-    ### save results
-    out <- out |>
-      assign_to_cell(i + 1, "iteration", i) |>
-      assign_to_cell(i + 1, "value", step$value) |>
-      assign_to_cell(i + 1, "step", current_step) |>
-      assign_to_cell(i + 1, "parameter", step$parameter) |>
-      assign_to_cell(i + 1, "hessian", step$hessian) |>
-      assign_to_cell(i + 1, "seconds", step$seconds)
-
-    ### check termination
-    if (isTRUE(step$error)) {
-      cli::cli_warn("Optimization failed: {step$error_message}")
-      if (verbose) {
-        cli::cli_h3("Termination")
-        cli::cli_alert_warning("An error occurred")
-        cli::cli_alert_info("{step$error_message}")
-      }
-      break
-    }
-    if (abs(current_step) < tolerance) {
-      if (verbose) {
-        cli::cli_h3("Termination")
-        cli::cli_alert_success(
-          "Absolute change in function value < {tolerance}"
-        )
-      }
-      break
-    }
-    if (i == iterations_max && verbose) {
-      cli::cli_h3("Termination")
-      cli::cli_alert_warning("Iteration limit of {iterations_max} reached")
-    }
-
-    ### new start values
-    current_initial <- step$parameter
-    current_value <- step$value
-  }
-
-  ### return
-  structure(
-    out,
-    class = c("trackopt", class(out)),
+  ### track iterations
+  trackopt_iterations(
     objective = objective,
-    npar = npar
+    p = p,
+    optimizer = optimizer,
+    iterations_arg = c("control", "maxit"),
+    iterations_max = iterations_max,
+    tolerance = tolerance,
+    lower = lower,
+    upper = upper,
+    minimize = minimize,
+    verbose = verbose
   )
 }
 
